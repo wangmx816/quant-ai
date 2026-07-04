@@ -1,0 +1,439 @@
+# =============================================================================
+# 股票数据规范化取数 Spec
+# =============================================================================
+# 用途：定义标的范围、数据源、字段映射、输出格式与校验规则，
+#       供脚本/Agent 按同一标准拉取、落盘与验收。
+# 示例标的：中芯国际、比亚迪、长江电力（覆盖科技 / 制造 / 公用事业三类典型风格）
+# 版本：1.0.0
+# 最后更新：2026-07-04
+# =============================================================================
+
+spec:
+  id: stock-data-fetch
+  version: "1.0.0"
+  locale: zh-CN
+  currency_primary: CNY
+  market_primary: A-share
+
+# -----------------------------------------------------------------------------
+# 1. 标的池（可扩展；新增标的只需在此追加条目）
+# -----------------------------------------------------------------------------
+securities:
+  - id: smic
+    name_zh: 中芯国际
+    name_en: Semiconductor Manufacturing International Corporation
+    archetype: 科技制造          # 典型风格标签，便于分组分析
+    sector: 半导体
+    industry_sw: 半导体
+    listings:
+      - market: A
+        exchange: SSE
+        board: 科创板
+        symbol: "688981"
+        akshare_symbol: "SH688981"
+        is_primary: true
+      - market: HK
+        exchange: HKEX
+        symbol: "0981"
+        akshare_symbol: "0981"
+        is_primary: false
+
+  - id: byd
+    name_zh: 比亚迪
+    name_en: BYD Company Limited
+    archetype: 新能源制造
+    sector: 汽车
+    industry_sw: 乘用车
+    listings:
+      - market: A
+        exchange: SZSE
+        board: 主板
+        symbol: "002594"
+        akshare_symbol: "SZ002594"
+        is_primary: true
+      - market: HK
+        exchange: HKEX
+        symbol: "1211"
+        akshare_symbol: "1211"
+        is_primary: false
+
+  - id: cypp
+    name_zh: 长江电力
+    name_en: China Yangtze Power Co., Ltd.
+    archetype: 公用事业蓝筹
+    sector: 电力
+    industry_sw: 水电
+    listings:
+      - market: A
+        exchange: SSE
+        board: 主板
+        symbol: "600900"
+        akshare_symbol: "SH600900"
+        is_primary: true
+
+# -----------------------------------------------------------------------------
+# 2. 数据域（本次任务及后续扩展的取数范围）
+# -----------------------------------------------------------------------------
+data_domains:
+  company_profile:
+    description: 公司基本信息（名称、行业、上市日期、总股本等）
+    required: true
+    frequency: static
+
+  daily_quotes:
+    description: 日行情（开高低收、成交量、成交额、涨跌幅等）
+    required: true
+    frequency: daily
+    default_lookback_days: 365
+
+  financial_statements:
+    description: 三大报表原始数据（资产负债表、利润表、现金流量表）
+    required: true
+    frequency: quarterly_and_annual
+    report_types: [annual, interim, q1, q3]
+
+  financial_indicators:
+    description: 由报表派生的关键财务指标
+    required: true
+    frequency: annual
+    default_years: [2023, 2024, 2025]
+
+  valuation_snapshot:
+    description: 估值快照（PE/PB/市值/股息率等，取最新交易日）
+    required: false
+    frequency: daily
+
+  technical_indicators:
+    description: 基于日行情 OHLCV 计算的技术指标（RSI/MACD/布林带/ATR）
+    required: false
+    frequency: daily
+    depends_on: [daily_quotes]
+    default_params:
+      rsi: { period: 14 }
+      macd: { fast: 12, slow: 26, signal: 9 }
+      bollinger: { period: 20, std_dev: 2 }
+      atr: { period: 14 }
+
+# -----------------------------------------------------------------------------
+# 3. 数据源与路由（与现有 industry_analysis.py 保持一致）
+# -----------------------------------------------------------------------------
+data_sources:
+  primary:
+    name: akshare
+    provider: 东方财富 / 公开接口聚合
+    python_package: akshare
+    min_version: "1.12.0"
+    rate_limit:
+      requests_per_second: 2
+      sleep_between_calls_ms: 500
+
+  fallback:
+    - name: yfinance
+      python_package: yfinance
+      note: A 股支持有限，仅作 akshare 失败时的备选
+    - name: tencent_finance
+      note: 港股日行情备选；akshare 东方财富接口不可用时使用
+      endpoint: "https://web.ifzq.gtimg.cn/appstock/app/fqkline/get"
+    - name: eastmoney_web
+      note: 直接请求东方财富 Web API；需自行维护接口 URL
+
+  routing:
+    default: primary
+    on_primary_failure: fallback[0]
+    # 港股如需单独拉取，可指定 fallback 或扩展 akshare HK 接口
+
+# -----------------------------------------------------------------------------
+# 4. 接口映射（akshare 函数 → 数据域）
+# -----------------------------------------------------------------------------
+akshare_api_mapping:
+  company_profile:
+    function: stock_individual_info_em
+    symbol_param: symbol          # 6 位数字代码，不含 SH/SZ 前缀
+    output_normalize: profile_v1
+
+  daily_quotes:
+    function: stock_zh_a_hist
+    params:
+      symbol: "{symbol_6}"       # 6 位代码
+      period: daily
+      start_date: "{start_date}" # YYYYMMDD
+      end_date: "{end_date}"
+      adjust: qfq                 # 前复权；可选 hfq / 空
+    output_normalize: daily_quotes_v1
+
+  daily_quotes_hk:
+    function: stock_hk_hist
+    params:
+      symbol: "{symbol}"         # 如 0981
+      period: daily
+      start_date: "{start_date}"
+      end_date: "{end_date}"
+      adjust: qfq
+    output_normalize: daily_quotes_v1
+    currency: HKD
+
+  balance_sheet:
+    function: stock_balance_sheet_by_report_em
+    symbol_param: symbol          # SH688981 / SZ002594 格式
+    output_normalize: balance_sheet_v1
+
+  income_statement:
+    function: stock_profit_sheet_by_report_em
+    symbol_param: symbol
+    output_normalize: income_statement_v1
+
+  cash_flow:
+    function: stock_cash_flow_sheet_by_report_em
+    symbol_param: symbol
+    output_normalize: cash_flow_v1
+
+  valuation_snapshot:
+    function: stock_individual_spot_em
+    note: 全市场快照中按代码过滤；或改用 stock_zh_a_spot_em
+    output_normalize: valuation_v1
+
+# -----------------------------------------------------------------------------
+# 5. 财务指标派生规则（复用 industry_analysis 逻辑）
+# -----------------------------------------------------------------------------
+derived_indicators:
+  definitions:
+    - id: current_ratio
+      name_zh: 流动比率
+      formula: "流动资产合计 / 流动负债合计"
+      source_columns:
+        numerator: [TOTAL_CURRENT_ASSETS, 流动资产合计]
+        denominator: [TOTAL_CURRENT_LIAB, 流动负债合计]
+      unit: ratio
+
+    - id: debt_to_asset_ratio
+      name_zh: 资产负债率
+      formula: "负债合计 / 资产总计 * 100"
+      source_columns:
+        numerator: [TOTAL_LIABILITIES, 负债合计]
+        denominator: [TOTAL_ASSETS, 资产总计]
+      unit: percent
+
+    - id: roe
+      name_zh: 净资产收益率
+      formula: "净利润 / 股东权益合计 * 100"
+      source_table: income_statement + balance_sheet
+      unit: percent
+
+    - id: gross_margin
+      name_zh: 销售毛利率
+      formula: "(营业收入 - 营业成本) / 营业收入 * 100"
+      source_table: income_statement
+      unit: percent
+
+  report_date_selection:
+    annual_suffix: "-12-31"
+    prefer_latest_in_year: true
+    fiscal_year_field: report_date
+
+# -----------------------------------------------------------------------------
+# 6. 输出 Schema（规范化列名，便于跨标的对比）
+# -----------------------------------------------------------------------------
+output_schemas:
+  profile_v1:
+    columns:
+      - { name: security_id, type: string, required: true }
+      - { name: symbol, type: string, required: true }
+      - { name: name_zh, type: string, required: true }
+      - { name: industry, type: string }
+      - { name: list_date, type: date }
+      - { name: total_shares, type: float }
+      - { name: fetched_at, type: datetime, required: true }
+
+  daily_quotes_v1:
+    columns:
+      - { name: security_id, type: string, required: true }
+      - { name: trade_date, type: date, required: true }
+      - { name: open, type: float }
+      - { name: high, type: float }
+      - { name: low, type: float }
+      - { name: close, type: float }
+      - { name: volume, type: float, unit: 股 }
+      - { name: amount, type: float, unit: 元 }
+      - { name: pct_change, type: float, unit: percent }
+      - { name: adjust_type, type: string, enum: [qfq, hfq, none] }
+
+  financial_indicators_v1:
+    columns:
+      - { name: security_id, type: string, required: true }
+      - { name: symbol, type: string, required: true }
+      - { name: name_zh, type: string, required: true }
+      - { name: fiscal_year, type: int, required: true }
+      - { name: report_date, type: date }
+      - { name: current_ratio, type: float }
+      - { name: debt_to_asset_ratio, type: float }
+      - { name: roe, type: float }
+      - { name: gross_margin, type: float }
+      - { name: revenue, type: float, unit: 元 }
+      - { name: net_profit, type: float, unit: 元 }
+      - { name: data_source, type: string, required: true }
+      - { name: fetched_at, type: datetime, required: true }
+
+  raw_statements_v1:
+    format: parquet               # 宽表原始列保留，便于审计
+    partition_by: [security_id, statement_type, fiscal_year]
+
+# -----------------------------------------------------------------------------
+# 7. 目录与命名规范
+# -----------------------------------------------------------------------------
+storage:
+  root_dir: data/stocks
+  encoding: utf-8-sig             # CSV 默认带 BOM，Excel 友好
+  formats:
+    tabular: csv
+    raw_wide: parquet
+    metadata: json
+
+  layout:
+    profile: "{root}/{security_id}/profile.csv"
+    daily_quotes: "{root}/{security_id}/daily_quotes_{start}_{end}.csv"
+    technical_indicators: "{root}/{security_id}/technical_{start}_{end}.csv"
+    indicators: "{root}/{security_id}/indicators_{year}.csv"
+    balance_sheet: "{root}/{security_id}/raw/balance_sheet.parquet"
+    income_statement: "{root}/{security_id}/raw/income_statement.parquet"
+    cash_flow: "{root}/{security_id}/raw/cash_flow.parquet"
+    run_manifest: "{root}/_manifest/{run_id}.json"
+
+  manifest_fields:
+    - run_id
+    - spec_version
+    - started_at
+    - finished_at
+    - securities
+    - domains_fetched
+    - row_counts
+    - errors
+    - data_source
+
+# -----------------------------------------------------------------------------
+# 8. 校验规则（取数完成后自动验收）
+# -----------------------------------------------------------------------------
+validation:
+  preflight:
+    - check: python_packages_installed
+      packages: [akshare, pandas]
+    - check: symbol_format_valid
+    - check: network_available
+
+  post_fetch:
+    - check: min_row_count
+      domain: daily_quotes
+      min_rows: 200
+    - check: no_duplicate_dates
+      domain: daily_quotes
+      key: trade_date
+    - check: annual_report_exists
+      domain: financial_indicators
+      years: [2023, 2024]
+    - check: numeric_range
+      field: current_ratio
+      min: 0
+      max: 20
+    - check: cross_source_spot_check
+      description: 随机抽取 1 只股票，与东方财富页面或第二数据源比对收盘价
+      optional: true
+
+  on_failure:
+    action: write_partial_manifest
+    retry:
+      max_attempts: 3
+      backoff_seconds: [2, 5, 10]
+
+# -----------------------------------------------------------------------------
+# 9. 执行工作流（Agent / 脚本按此顺序运行）
+# -----------------------------------------------------------------------------
+workflow:
+  - step: 1
+    name: 加载 Spec
+    action: parse_spec
+    input: specs/stock-data-fetch.spec.yaml
+    output: resolved_config
+
+  - step: 2
+    name: 环境检查
+    action: run_validation
+    checks: validation.preflight
+
+  - step: 3
+    name: 解析标的
+    action: resolve_securities
+    filter:
+      is_primary: true              # 默认仅拉 A 股主上市代码
+    output: symbol_list
+
+  - step: 4
+    name: 拉取公司概况
+    action: fetch
+    domain: company_profile
+    foreach: symbol_list
+
+  - step: 5
+    name: 拉取日行情
+    action: fetch
+    domain: daily_quotes
+    params:
+      start_date: "{today - default_lookback_days}"
+      end_date: "{today}"
+    foreach: symbol_list
+
+  - step: 6
+    name: 拉取三大报表
+    action: fetch
+    domain: financial_statements
+    foreach: symbol_list
+
+  - step: 7
+    name: 派生财务指标
+    action: derive
+    domain: financial_indicators
+    reuse_module: industry_analysis.get_company_financial_indicators_akshare
+    years: [2023, 2024, 2025]
+    foreach: symbol_list
+
+  - step: 8
+    name: 落盘
+    action: persist
+    layout: storage.layout
+    formats: storage.formats
+
+  - step: 9
+    name: 写运行清单
+    action: write_manifest
+    path: storage.layout.run_manifest
+
+  - step: 10
+    name: 验收
+    action: run_validation
+    checks: validation.post_fetch
+
+# -----------------------------------------------------------------------------
+# 10. 环境变量（可选）
+# -----------------------------------------------------------------------------
+environment:
+  optional:
+    TUSHARE_TOKEN: "若改用 tushare Pro，在此配置"
+    FMP_API_KEY: "若启用 FinancialModelingPrep 对比"
+    STOCK_DATA_ROOT: "覆盖 storage.root_dir 默认值"
+    STOCK_FETCH_SLEEP_MS: "覆盖 rate_limit.sleep_between_calls_ms"
+
+# -----------------------------------------------------------------------------
+# 11. 示例运行命令（待实现 fetch 脚本后使用）
+# -----------------------------------------------------------------------------
+examples:
+  cli: |
+    python scripts/fetch_stock_data.py \
+      --spec specs/stock-data-fetch.spec.yaml \
+      --securities smic,byd,cypp \
+      --domains profile,daily_quotes,financial_indicators \
+      --years 2023,2024 \
+      --lookback-days 365
+
+  python_snippet: |
+    from industry_analysis import get_company_financial_indicators_akshare
+    for code, name in [("688981", "中芯国际"), ("002594", "比亚迪"), ("600900", "长江电力")]:
+        data = get_company_financial_indicators_akshare(code, year=2024)
+        print(name, data)

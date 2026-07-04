@@ -1,0 +1,547 @@
+# =============================================================================
+# 股票技术指标 Notebook 展示 Spec
+# =============================================================================
+# 用途：定义 Jupyter Notebook 的结构、计算步骤、展示内容与验收标准，
+#       以可复现、可阅读的方式展现「取数 → 指标计算 → 可视化」全过程。
+# 关联 Spec：specs/stock-data-fetch.spec.yaml
+# 示例场景：中芯国际港股 (0981) RSI / MACD / 布林带 / ATR
+# 版本：1.0.0
+# 最后更新：2026-07-04
+# =============================================================================
+
+spec:
+  id: stock-technical-notebook
+  version: "1.0.0"
+  locale: zh-CN
+  parent_spec: specs/stock-data-fetch.spec.yaml
+  purpose: >
+    用 Notebook 分步展示行情取数、中间变量、四项技术指标的计算过程与图表，
+    兼顾教学可读性与与 pipeline 脚本的一致性。
+
+# -----------------------------------------------------------------------------
+# 1. Notebook 文件规范
+# -----------------------------------------------------------------------------
+notebook:
+  default_path: notebooks/smic_hk_technical_analysis.ipynb
+  naming_pattern: "notebooks/{security_id}_{market}_technical_analysis.ipynb"
+  kernel: python3
+  language: zh-CN
+
+  metadata:
+    title: "中芯国际港股技术分析 — 取数与指标计算全过程"
+    author: auto
+    tags: [stock, technical-analysis, smic, hk, rsi, macd, bollinger, atr]
+
+  execution:
+    mode: top_to_bottom          # 必须自上而下顺序执行
+    clear_outputs_before_run: false
+    save_after_run: true
+    max_runtime_minutes: 10
+
+# -----------------------------------------------------------------------------
+# 2. 运行参数（Notebook 首个 Code Cell 读取）
+# -----------------------------------------------------------------------------
+parameters:
+  security_id: smic
+  market: HK
+  symbol: "0981"
+  name_zh: 中芯国际
+  currency: HKD
+  adjust: qfq
+  lookback_days: 365
+
+  # 可选：跳过在线取数，直接读本地 CSV（离线复现）
+  use_cached_data: true
+  cached_quotes_path: data/stocks/smic/daily_quotes_20250707_20260703.csv
+  cached_technical_path: data/stocks/smic/technical_20250707_20260703.csv
+
+  indicator_params:
+    rsi: { period: 14 }
+    macd: { fast: 12, slow: 26, signal: 9 }
+    bollinger: { period: 20, std_dev: 2.0 }
+    atr: { period: 14 }
+
+  output:
+    chart_path: data/stocks/smic/charts/smic_hk_technical_notebook.png
+    export_csv: data/stocks/smic/technical_notebook_export.csv
+
+# -----------------------------------------------------------------------------
+# 3. 依赖与复用模块（Notebook 不重复实现核心逻辑）
+# -----------------------------------------------------------------------------
+dependencies:
+  python_packages:
+    - pandas>=2.0.0
+    - numpy>=1.24.0
+    - matplotlib>=3.7.0
+    - pyyaml>=6.0
+    - akshare>=1.12.0          # 在线取数时需要
+    - requests>=2.28.0
+
+  project_modules:
+    - scripts.stock_fetch.sources
+    - scripts.stock_fetch.indicators
+    - scripts.stock_fetch.pipeline
+    - scripts.plot_stock_technical
+
+  spec_files:
+    - specs/stock-data-fetch.spec.yaml
+    - specs/stock-technical-notebook.spec.yaml
+
+# -----------------------------------------------------------------------------
+# 4. Notebook 章节结构（Cell 编排）
+# -----------------------------------------------------------------------------
+# 每个 cell 定义：
+#   id, type(markdown|code), title, purpose, inputs, outputs, optional
+# Agent/作者按此顺序创建或更新 Notebook
+
+cells:
+
+  # --- 第 0 章：概述 ---
+  - id: nb_title
+    order: 0
+    type: markdown
+    title: 标题与说明
+    content_blocks:
+      - Notebook 标题、标的、市场、数据区间
+      - 四指标一句话说明（RSI/MACD/布林带/ATR）
+      - 声明：指标为滞后描述，不构成投资建议
+      - 关联 Spec 链接与版本号
+
+  - id: nb_toc
+    order: 1
+    type: markdown
+    title: 目录
+    content_blocks:
+      - 章节锚点列表（环境 → 取数 → 清洗 → 四指标 → 汇总 → 可视化 → 验收）
+
+  # --- 第 1 章：环境与参数 ---
+  - id: setup_imports
+    order: 10
+    type: code
+    title: 导入依赖
+    purpose: 导入 pandas/matplotlib 及项目内 stock_fetch 模块
+    outputs:
+      - 打印 Python 与关键库版本
+    validation:
+      - import 无报错
+
+  - id: setup_params
+    order: 11
+    type: code
+    title: 运行参数
+    purpose: 定义 PARAMS dict，与 parameters 段保持一致
+    outputs:
+      - display PARAMS（或 JSON 格式化输出）
+    notes: >
+      参数集中在一处，后续 cell 只读 PARAMS，避免硬编码分散。
+
+  - id: setup_paths
+    order: 12
+    type: code
+    title: 路径与 Spec 加载
+    purpose: 解析项目根目录，可选加载 parent_spec
+    outputs:
+      - 打印 root_dir、data_paths
+
+  # --- 第 2 章：数据获取 ---
+  - id: data_fetch_intro
+    order: 20
+    type: markdown
+    title: 数据获取说明
+    content_blocks:
+      - 数据源优先级：akshare → tencent_finance（港股 fallback）
+      - OHLCV 字段含义
+      - 前复权 qfq 的选择理由
+
+  - id: data_fetch
+    order: 21
+    type: code
+    title: 拉取或加载日行情
+    purpose: >
+      use_cached_data=true 时 read_csv；
+      否则调用 fetch_hk_daily + to_daily_quotes_schema。
+    inputs:
+      - PARAMS
+      - scripts.stock_fetch.sources
+    outputs:
+      - quotes DataFrame head(5)
+      - 行数、日期范围、data_source
+    validation:
+      - len(quotes) >= 200
+      - trade_date 无重复
+      - OHLC 无缺失
+
+  - id: data_preview
+    order: 22
+    type: code
+    title: 行情概览
+    purpose: 描述性统计与收盘价折线预览
+    outputs:
+      - quotes.describe()
+      - 简单 close 折线图（单图，非最终五层图）
+
+  # --- 第 3 章：中间变量（计算透明化） ---
+  - id: prep_intro
+    order: 30
+    type: markdown
+    title: 计算准备
+    content_blocks:
+      - 说明将展示关键中间列，而非黑盒一次性输出
+
+  - id: prep_series
+    order: 31
+    type: code
+    title: 提取价格序列
+    purpose: 从 quotes 提取 close/high/low，计算 delta
+    outputs:
+      - 展示 close、delta = close.diff() 最近 10 行
+    columns_created:
+      - close
+      - high
+      - low
+      - delta
+
+  # --- 第 4 章：RSI 分步计算 ---
+  - id: rsi_theory
+    order: 40
+    type: markdown
+    title: RSI 原理
+    content_blocks:
+      - Wilder 法公式（5 步）
+      - 参数 period=14
+      - 超买 70 / 超卖 30 参考线
+
+  - id: rsi_step_gain_loss
+    order: 41
+    type: code
+    title: "RSI Step 1-2: 涨跌分解"
+    purpose: gain = max(delta,0), loss = max(-delta,0)
+    outputs:
+      - 最近 10 行 delta/gain/loss 表格
+
+  - id: rsi_step_smooth
+    order: 42
+    type: code
+    title: "RSI Step 3-5: Wilder 平滑与 RSI"
+    purpose: >
+      调用 compute_rsi 或 inline 展示 avg_gain/avg_loss/rs/rsi；
+      与 scripts.stock_fetch.indicators.compute_rsi 结果一致。
+    outputs:
+      - 最近 10 行 avg_gain, avg_loss, rsi_14
+      - 当前最新 RSI 单值高亮
+
+  - id: rsi_chart
+    order: 43
+    type: code
+    title: RSI 副图
+    purpose: 单独绘制 RSI + 30/70 线
+    outputs:
+      - inline matplotlib figure
+
+  # --- 第 5 章：MACD 分步计算 ---
+  - id: macd_theory
+    order: 50
+    type: markdown
+    title: MACD 原理
+    content_blocks:
+      - DIF = EMA12 - EMA26
+      - DEA = EMA(DIF, 9)
+      - MACD柱 = 2 * (DIF - DEA)
+
+  - id: macd_step_ema
+    order: 51
+    type: code
+    title: "MACD Step 1: EMA 快慢线"
+    outputs:
+      - ema_fast, ema_slow 最近 5 行
+
+  - id: macd_step_dif_dea
+    order: 52
+    type: code
+    title: "MACD Step 2-3: DIF / DEA / 柱"
+    purpose: 调用 compute_macd，展示 dif/dea/macd_hist
+    outputs:
+      - 最近 10 行 + 最新金叉/死叉文字说明（DIF vs DEA）
+
+  - id: macd_chart
+    order: 53
+    type: code
+    title: MACD 副图
+    outputs:
+      - inline figure（DIF/DEA 线 + 柱状图）
+
+  # --- 第 6 章：布林带分步计算 ---
+  - id: bb_theory
+    order: 60
+    type: markdown
+    title: 布林带原理
+    content_blocks:
+      - 中轨 SMA(20)
+      - 上下轨 ± 2σ
+      - bb_width = (upper - lower) / mid
+
+  - id: bb_step_rolling
+    order: 61
+    type: code
+    title: "BB Step 1-3: 中轨与上下轨"
+    purpose: 展示 rolling mean/std，调用 compute_bollinger
+    outputs:
+      - bb_mid, bb_upper, bb_lower, bb_width 最近 10 行
+
+  - id: bb_chart
+    order: 62
+    type: code
+    title: 布林带副图
+    outputs:
+      - close + 三轨 + 填充区域
+
+  # --- 第 7 章：ATR 分步计算 ---
+  - id: atr_theory
+    order: 70
+    type: markdown
+    title: ATR 原理
+    content_blocks:
+      - TR = max(H-L, |H-PrevC|, |L-PrevC|)
+      - ATR = Wilder 平滑 TR(14)
+
+  - id: atr_step_tr
+    order: 71
+    type: code
+    title: "ATR Step 1: 真实波幅 TR"
+    outputs:
+      - high, low, prev_close, tr 最近 10 行
+
+  - id: atr_step_smooth
+    order: 72
+    type: code
+    title: "ATR Step 2: ATR(14)"
+    purpose: 调用 compute_atr
+    outputs:
+      - atr_14 最近 10 行 + 最新 ATR 值
+
+  - id: atr_chart
+    order: 73
+    type: code
+    title: ATR 副图
+    outputs:
+      - inline figure
+
+  # --- 第 8 章：汇总与一致性校验 ---
+  - id: merge_intro
+    order: 80
+    type: markdown
+    title: 指标汇总
+    content_blocks:
+      - 说明将合并为 technical 宽表，与 pipeline 输出对齐
+
+  - id: merge_compute
+    order: 81
+    type: code
+    title: 调用 compute_technical_indicators
+    purpose: 一键合并，与分步结果交叉验证
+    inputs:
+      - quotes
+      - PARAMS.indicator_params
+    outputs:
+      - technical.tail(10)
+    validation:
+      - 分步 rsi_14 与 merge 结果 max abs diff < 1e-6
+      - 同上 macd_dif, bb_mid, atr_14
+
+  - id: merge_compare_cached
+    order: 82
+    type: code
+    title: 与 pipeline CSV 对比（可选）
+    purpose: >
+      use_cached_data 且 cached_technical_path 存在时，
+      对比 notebook 计算结果与 data/stocks/smic/technical_*.csv
+    optional: true
+    validation:
+      - 关键列数值差异 < 1e-4 或 explain 浮点误差
+
+  - id: summary_table
+    order: 83
+    type: code
+    title: 最新指标摘要表
+    outputs:
+      - 单行 DataFrame：trade_date, close, rsi_14, macd_*, bb_*, atr_14
+      - 简短中文解读（规则化模板，非投资建议）
+
+  # --- 第 9 章：综合可视化 ---
+  - id: viz_intro
+    order: 90
+    type: markdown
+    title: 综合图表说明
+    content_blocks:
+      - 五层布局：K 线 + 四指标
+      - 红涨绿跌（A 股/港股习惯）
+      - 与 scripts/plot_stock_technical.py 输出对照
+
+  - id: viz_combined
+    order: 91
+    type: code
+    title: 生成综合 PNG
+    purpose: 调用 plot_technical_chart 或等效 inline 五层图
+    outputs:
+      - inline figure
+      - 保存至 PARAMS.output.chart_path
+
+  # --- 第 10 章：导出与验收 ---
+  - id: export_csv
+    order: 100
+    type: code
+    title: 导出计算结果
+    purpose: technical.to_csv(PARAMS.output.export_csv, utf-8-sig)
+    outputs:
+      - 打印 export 路径
+
+  - id: validation_report
+    order: 101
+    type: code
+    title: Notebook 验收报告
+    purpose: 汇总 validation 检查结果
+    outputs:
+      - dict / DataFrame：check_name, passed, message
+    checks:
+      - quotes_row_count
+      - no_duplicate_dates
+      - indicators_not_all_nan
+      - step_vs_merge_consistency
+      - chart_file_exists
+
+  - id: nb_footer
+    order: 102
+    type: markdown
+    title: 附录
+    content_blocks:
+      - 参考文档路径（stock-data-fetcher skill, technical-indicators.md）
+      - Spec 版本与生成时间
+      - 数据免责声明
+
+# -----------------------------------------------------------------------------
+# 5. 计算一致性约束（Notebook 必须与 pipeline 对齐）
+# -----------------------------------------------------------------------------
+calculation_contract:
+  reuse_functions:
+    - scripts.stock_fetch.indicators.compute_rsi
+    - scripts.stock_fetch.indicators.compute_macd
+    - scripts.stock_fetch.indicators.compute_bollinger
+    - scripts.stock_fetch.indicators.compute_atr
+    - scripts.stock_fetch.indicators.compute_technical_indicators
+    - scripts.stock_fetch.sources.fetch_hk_daily
+    - scripts.plot_stock_technical.plot_technical_chart
+
+  rules:
+    - Notebook 中分步展示可用 inline 计算，但最终合并必须调用 compute_technical_indicators
+    - 不得修改 Wilder 平滑或 MACD 柱 ×2 约定而不更新 spec 与 pipeline
+    - 图表配色与 plot_stock_technical.py 保持一致
+
+  formulas:
+    rsi:
+      method: wilder
+      period: 14
+    macd:
+      fast: 12
+      slow: 26
+      signal: 9
+      histogram: "2 * (dif - dea)"
+    bollinger:
+      mid: "SMA(close, 20)"
+      bands: "mid ± 2 * rolling_std(close, 20)"
+    atr:
+      tr: "max(high-low, abs(high-prev_close), abs(low-prev_close))"
+      smooth: wilder
+      period: 14
+
+# -----------------------------------------------------------------------------
+# 6. 展示风格指南
+# -----------------------------------------------------------------------------
+presentation:
+  matplotlib:
+    figsize_default: [12, 4]
+    figsize_combined: [14, 12]
+    font_sans_serif: [SimHei, Microsoft YaHei, Arial Unicode MS]
+    up_color: "#e53935"
+    down_color: "#00897b"
+    dpi: 120
+
+  tables:
+    max_rows_display: 10
+    float_format: "%.4f"
+    use_display_dataframe: true   # IPython display()
+
+  markdown:
+    formula_style: latex_inline   # 如 $RSI = 100 - \frac{100}{1+RS}$
+    section_numbering: true
+
+# -----------------------------------------------------------------------------
+# 7. 工作流（创建 / 更新 Notebook 的步骤）
+# -----------------------------------------------------------------------------
+workflow:
+  - step: 1
+    name: 读取本 Spec 与 parent_spec
+    action: load_specs
+
+  - step: 2
+    name: 创建或打开 notebook 文件
+    action: init_notebook
+    path: notebook.default_path
+
+  - step: 3
+    name: 按 cells.order 依次编写 Markdown / Code Cell
+    action: scaffold_cells
+    reference: cells
+
+  - step: 4
+    name: 填入项目模块调用（非复制粘贴公式）
+    action: wire_imports
+    reference: calculation_contract.reuse_functions
+
+  - step: 5
+    name: 自上而下执行并修复报错
+    action: execute_all
+
+  - step: 6
+    name: 运行 validation_report cell
+    action: run_validation
+    reference: cells[id=validation_report].checks
+
+  - step: 7
+    name: 保存 notebook 与导出物
+    action: save_outputs
+    outputs:
+      - notebook file
+      - chart_path
+      - export_csv
+
+# -----------------------------------------------------------------------------
+# 8. 验收标准（Notebook 完成定义）
+# -----------------------------------------------------------------------------
+acceptance:
+  required:
+    - notebook 可从头到尾 Run All 无报错
+    - 至少 4 个指标各有「原理 Markdown + 分步 Code + 副图 Code」
+    - merge_compute 与 compute_technical_indicators 一致
+    - viz_combined 生成五层图且保存 PNG
+    - validation_report 全部 checks passed
+
+  optional:
+    - merge_compare_cached 与 pipeline CSV 一致
+    - 导出 CSV 可被 plot_stock_technical.py 直接读取
+
+# -----------------------------------------------------------------------------
+# 9. 示例命令（Spec 落地后）
+# -----------------------------------------------------------------------------
+examples:
+  scaffold_notebook: |
+    # Agent 按 specs/stock-technical-notebook.spec.yaml 创建
+    # notebooks/smic_hk_technical_analysis.ipynb
+
+  run_notebook: |
+    jupyter nbconvert --to notebook --execute notebooks/smic_hk_technical_analysis.ipynb \
+      --output notebooks/smic_hk_technical_analysis.executed.ipynb
+
+  regenerate_from_spec: |
+    python scripts/fetch_stock_data.py --securities smic --market HK
+    python scripts/plot_stock_technical.py
+    # 再打开 notebook 对照验证

@@ -1,0 +1,26 @@
+{
+  "run_id": "20260704T194708_381a7298",
+  "spec_version": "1.0.0",
+  "started_at": "2026-07-04T19:47:08",
+  "securities": [
+    "smic"
+  ],
+  "market": "HK",
+  "domains_fetched": [
+    "daily_quotes",
+    "technical_indicators"
+  ],
+  "row_counts": {
+    "smic.daily_quotes": 244,
+    "smic.technical_indicators": 244
+  },
+  "errors": [],
+  "outputs": {
+    "smic.daily_quotes": "data\\stocks\\smic\\daily_quotes_20250707_20260703.csv",
+    "smic.technical_indicators": "data\\stocks\\smic\\technical_20250707_20260703.csv"
+  },
+  "data_source": {
+    "smic": "tencent_finance"
+  },
+  "finished_at": "2026-07-04T19:47:18"
+}

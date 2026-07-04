@@ -1,0 +1,646 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>股票技术指标分析器 — 界面参考稿 v0.1</title>
+  <style>
+    :root {
+      --bg: #f0f2f5;
+      --surface: #ffffff;
+      --border: #e2e8f0;
+      --text: #1e293b;
+      --text-muted: #64748b;
+      --primary: #3949ab;
+      --primary-hover: #303f9f;
+      --up: #e53935;
+      --down: #00897b;
+      --radius: 10px;
+      --sidebar-w: 320px;
+      --shadow: 0 1px 3px rgba(15, 23, 42, 0.08);
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      font-family: "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      min-height: 100vh;
+      font-size: 14px;
+    }
+
+    /* ── 顶栏 ── */
+    .topbar {
+      height: 56px;
+      background: var(--surface);
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      padding: 0 20px;
+      gap: 16px;
+      position: sticky;
+      top: 0;
+      z-index: 100;
+      box-shadow: var(--shadow);
+    }
+
+    .logo {
+      font-weight: 700;
+      font-size: 16px;
+      color: var(--primary);
+      white-space: nowrap;
+    }
+
+    .logo span { color: var(--text-muted); font-weight: 400; font-size: 12px; margin-left: 8px; }
+
+    .topbar-meta {
+      flex: 1;
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      font-size: 13px;
+      color: var(--text-muted);
+    }
+
+    .badge {
+      background: #eef2ff;
+      color: var(--primary);
+      padding: 3px 10px;
+      border-radius: 20px;
+      font-size: 12px;
+      font-weight: 500;
+    }
+
+    .btn {
+      padding: 8px 16px;
+      border-radius: 8px;
+      border: none;
+      cursor: pointer;
+      font-size: 13px;
+      font-weight: 500;
+      transition: all 0.15s;
+    }
+
+    .btn-primary { background: var(--primary); color: #fff; }
+    .btn-primary:hover { background: var(--primary-hover); }
+
+    .btn-ghost {
+      background: transparent;
+      border: 1px solid var(--border);
+      color: var(--text);
+    }
+
+    .btn-ghost:hover { background: #f8fafc; }
+
+    /* ── 主体布局 ── */
+    .layout {
+      display: flex;
+      min-height: calc(100vh - 56px - 48px);
+    }
+
+    /* ── 左侧栏 ── */
+    .sidebar {
+      width: var(--sidebar-w);
+      background: var(--surface);
+      border-right: 1px solid var(--border);
+      overflow-y: auto;
+      flex-shrink: 0;
+    }
+
+    .panel {
+      padding: 16px;
+      border-bottom: 1px solid var(--border);
+    }
+
+    .panel-title {
+      font-size: 11px;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: var(--text-muted);
+      margin-bottom: 12px;
+    }
+
+    label {
+      display: block;
+      font-size: 12px;
+      color: var(--text-muted);
+      margin-bottom: 4px;
+    }
+
+    select, input[type="number"], input[type="date"] {
+      width: 100%;
+      padding: 8px 10px;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      font-size: 13px;
+      margin-bottom: 10px;
+      background: #fff;
+    }
+
+    select:focus, input:focus {
+      outline: none;
+      border-color: var(--primary);
+      box-shadow: 0 0 0 3px rgba(57, 73, 171, 0.12);
+    }
+
+    .row-2 {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+    }
+
+    .row-3 {
+      display: grid;
+      grid-template-columns: 1fr 1fr 1fr;
+      gap: 8px;
+    }
+
+    /* 指标参数卡片 */
+    .indicator-card {
+      background: #f8fafc;
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 12px;
+      margin-bottom: 10px;
+    }
+
+    .indicator-card:last-child { margin-bottom: 0; }
+
+    .indicator-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 10px;
+    }
+
+    .indicator-name {
+      font-weight: 600;
+      font-size: 13px;
+    }
+
+    .indicator-tag {
+      font-size: 11px;
+      color: var(--text-muted);
+      background: #fff;
+      padding: 2px 8px;
+      border-radius: 4px;
+      border: 1px solid var(--border);
+    }
+
+    .preset-row {
+      display: flex;
+      gap: 6px;
+      flex-wrap: wrap;
+      margin-top: 8px;
+    }
+
+    .preset-chip {
+      padding: 4px 10px;
+      border-radius: 20px;
+      border: 1px solid var(--border);
+      background: #fff;
+      font-size: 11px;
+      cursor: pointer;
+      color: var(--text-muted);
+    }
+
+    .preset-chip.active {
+      background: var(--primary);
+      color: #fff;
+      border-color: var(--primary);
+    }
+
+    .toggle-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 12px;
+      color: var(--text-muted);
+      margin-top: 8px;
+    }
+
+    /* ── 主内容区 ── */
+    .main {
+      flex: 1;
+      padding: 16px 20px;
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    /* 摘要卡 */
+    .summary-row {
+      display: grid;
+      grid-template-columns: repeat(5, 1fr);
+      gap: 10px;
+    }
+
+    .summary-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 12px 14px;
+      box-shadow: var(--shadow);
+    }
+
+    .summary-card .label {
+      font-size: 11px;
+      color: var(--text-muted);
+      margin-bottom: 4px;
+    }
+
+    .summary-card .value {
+      font-size: 20px;
+      font-weight: 700;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .summary-card .hint {
+      font-size: 11px;
+      color: var(--text-muted);
+      margin-top: 4px;
+    }
+
+    .summary-card.rsi .value { color: var(--primary); }
+    .summary-card.macd .value { color: #1e88e5; }
+    .summary-card.bb .value { color: #6a1b9a; }
+    .summary-card.atr .value { color: #fb8c00; }
+
+    /* 图表区 */
+    .chart-stack {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      box-shadow: var(--shadow);
+      overflow: hidden;
+      flex: 1;
+      min-height: 520px;
+    }
+
+    .chart-pane {
+      border-bottom: 1px solid var(--border);
+      position: relative;
+    }
+
+    .chart-pane:last-child { border-bottom: none; }
+
+    .pane-label {
+      position: absolute;
+      top: 8px;
+      left: 12px;
+      font-size: 11px;
+      font-weight: 600;
+      color: var(--text-muted);
+      background: rgba(255,255,255,0.9);
+      padding: 2px 8px;
+      border-radius: 4px;
+      z-index: 2;
+    }
+
+    .pane-candlestick { height: 220px; background: linear-gradient(180deg, #fafbfc 0%, #fff 100%); }
+    .pane-rsi { height: 90px; background: #fefefe; }
+    .pane-macd { height: 90px; background: #fefefe; }
+    .pane-bb { height: 90px; background: #fefefe; }
+    .pane-atr { height: 80px; background: #fefefe; }
+
+    /* 模拟 K 线 */
+    .mock-chart {
+      width: 100%;
+      height: 100%;
+      display: flex;
+      align-items: flex-end;
+      justify-content: space-around;
+      padding: 24px 16px 16px;
+      gap: 2px;
+    }
+
+    .mock-candle {
+      width: 6px;
+      border-radius: 1px;
+      position: relative;
+      flex-shrink: 0;
+    }
+
+    .mock-candle .wick {
+      position: absolute;
+      width: 1px;
+      background: currentColor;
+      left: 50%;
+      transform: translateX(-50%);
+    }
+
+    .mock-candle .body {
+      position: absolute;
+      width: 100%;
+      border-radius: 1px;
+      left: 0;
+    }
+
+    .mock-line-chart {
+      width: 100%;
+      height: 100%;
+      padding: 20px 12px 8px;
+    }
+
+    .mock-line-chart svg { width: 100%; height: 100%; }
+
+    .ref-line {
+      stroke-dasharray: 4 3;
+      opacity: 0.6;
+    }
+
+    /* ── 底栏 ── */
+    .footer {
+      height: 48px;
+      background: var(--surface);
+      border-top: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      padding: 0 20px;
+      font-size: 12px;
+      color: var(--text-muted);
+      gap: 20px;
+    }
+
+    .footer .warn {
+      margin-left: auto;
+      color: #b45309;
+      font-size: 11px;
+    }
+
+    /* 原型标注 */
+    .prototype-banner {
+      background: #fef3c7;
+      border-bottom: 1px solid #fcd34d;
+      padding: 6px 20px;
+      font-size: 12px;
+      color: #92400e;
+      text-align: center;
+    }
+  </style>
+</head>
+<body>
+
+  <div class="prototype-banner">
+    界面参考稿 v0.1 · 仅 UI 示意，图表为静态 mock · 详见 docs/stock-technical-analyzer/PRD.md
+  </div>
+
+  <!-- 顶栏 -->
+  <header class="topbar">
+    <div class="logo">STA 技术指标分析器<span>v0.1 设计稿</span></div>
+    <div class="topbar-meta">
+      <span class="badge">中芯国际 · 0981.HK</span>
+      <span>2025-07-07 ~ 2026-07-03</span>
+      <span>·</span>
+      <span>244 个交易日</span>
+      <span>·</span>
+      <span>数据源: tencent_finance</span>
+    </div>
+    <button class="btn btn-ghost">重置参数</button>
+    <button class="btn btn-ghost">导出 CSV</button>
+    <button class="btn btn-primary">重算指标</button>
+  </header>
+
+  <div class="layout">
+
+    <!-- 左侧控制区 -->
+    <aside class="sidebar">
+
+      <div class="panel">
+        <div class="panel-title">标的选择</div>
+        <label>股票</label>
+        <select>
+          <option selected>中芯国际 (0981) · 港股</option>
+          <option>比亚迪 (002594) · A股</option>
+          <option>长江电力 (600900) · A股</option>
+        </select>
+        <div class="row-2">
+          <div>
+            <label>市场</label>
+            <select><option selected>港股 HK</option><option>A股</option></select>
+          </div>
+          <div>
+            <label>复权</label>
+            <select><option selected>前复权 qfq</option><option>后复权 hfq</option><option>不复权</option></select>
+          </div>
+        </div>
+        <div class="row-2">
+          <div>
+            <label>开始日期</label>
+            <input type="date" value="2025-07-07" />
+          </div>
+          <div>
+            <label>结束日期</label>
+            <input type="date" value="2026-07-03" />
+          </div>
+        </div>
+      </div>
+
+      <div class="panel">
+        <div class="panel-title">参数预设</div>
+        <div class="preset-row">
+          <span class="preset-chip active">默认</span>
+          <span class="preset-chip">短周期</span>
+          <span class="preset-chip">长周期</span>
+        </div>
+        <div class="toggle-row">
+          <span>修改参数后自动重算</span>
+          <input type="checkbox" />
+        </div>
+      </div>
+
+      <div class="panel">
+        <div class="panel-title">指标参数</div>
+
+        <div class="indicator-card">
+          <div class="indicator-header">
+            <span class="indicator-name">RSI</span>
+            <span class="indicator-tag">相对强弱</span>
+          </div>
+          <label>周期 period</label>
+          <input type="number" value="14" min="2" max="100" />
+        </div>
+
+        <div class="indicator-card">
+          <div class="indicator-header">
+            <span class="indicator-name">MACD</span>
+            <span class="indicator-tag">趋势动量</span>
+          </div>
+          <div class="row-3">
+            <div>
+              <label>快线 fast</label>
+              <input type="number" value="12" min="2" max="50" />
+            </div>
+            <div>
+              <label>慢线 slow</label>
+              <input type="number" value="26" min="5" max="100" />
+            </div>
+            <div>
+              <label>信号 signal</label>
+              <input type="number" value="9" min="2" max="50" />
+            </div>
+          </div>
+        </div>
+
+        <div class="indicator-card">
+          <div class="indicator-header">
+            <span class="indicator-name">布林带</span>
+            <span class="indicator-tag">Bollinger</span>
+          </div>
+          <div class="row-2">
+            <div>
+              <label>周期 period</label>
+              <input type="number" value="20" min="5" max="100" />
+            </div>
+            <div>
+              <label>标准差倍数 σ</label>
+              <input type="number" value="2.0" min="0.5" max="4" step="0.1" />
+            </div>
+          </div>
+        </div>
+
+        <div class="indicator-card">
+          <div class="indicator-header">
+            <span class="indicator-name">ATR</span>
+            <span class="indicator-tag">波动幅度</span>
+          </div>
+          <label>周期 period</label>
+          <input type="number" value="14" min="2" max="100" />
+        </div>
+      </div>
+
+    </aside>
+
+    <!-- 主图表区 -->
+    <main class="main">
+
+      <!-- 摘要卡 -->
+      <div class="summary-row">
+        <div class="summary-card">
+          <div class="label">收盘价 (2026-07-03)</div>
+          <div class="value">77.60</div>
+          <div class="hint">HKD · 前复权</div>
+        </div>
+        <div class="summary-card rsi">
+          <div class="label">RSI(14)</div>
+          <div class="value">48.97</div>
+          <div class="hint">中性区 · 30↔70</div>
+        </div>
+        <div class="summary-card macd">
+          <div class="label">MACD DIF / DEA</div>
+          <div class="value" style="font-size:16px">2.06 / 2.04</div>
+          <div class="hint">金叉 · 柱 0.05</div>
+        </div>
+        <div class="summary-card bb">
+          <div class="label">布林带位置</div>
+          <div class="value" style="font-size:16px">低于中轨</div>
+          <div class="hint">78.23 / 88.20 / 68.26</div>
+        </div>
+        <div class="summary-card atr">
+          <div class="label">ATR(14)</div>
+          <div class="value">6.21</div>
+          <div class="hint">典型日波动 HKD</div>
+        </div>
+      </div>
+
+      <!-- 五层图表 -->
+      <div class="chart-stack">
+
+        <div class="chart-pane pane-candlestick">
+          <span class="pane-label">K 线 · 日 K</span>
+          <div class="mock-chart" id="mockCandles"></div>
+        </div>
+
+        <div class="chart-pane pane-rsi">
+          <span class="pane-label">RSI(14)</span>
+          <div class="mock-line-chart">
+            <svg viewBox="0 0 800 70" preserveAspectRatio="none">
+              <line class="ref-line" x1="0" y1="15" x2="800" y2="15" stroke="#ef5350" stroke-width="1"/>
+              <line class="ref-line" x1="0" y1="52" x2="800" y2="52" stroke="#43a047" stroke-width="1"/>
+              <polyline fill="none" stroke="#3949ab" stroke-width="1.5"
+                points="0,40 80,35 160,38 240,28 320,25 400,30 480,22 560,18 640,30 720,38 800,42"/>
+            </svg>
+          </div>
+        </div>
+
+        <div class="chart-pane pane-macd">
+          <span class="pane-label">MACD(12,26,9)</span>
+          <div class="mock-line-chart">
+            <svg viewBox="0 0 800 70" preserveAspectRatio="none">
+              <line x1="0" y1="35" x2="800" y2="35" stroke="#ccc" stroke-width="1"/>
+              <polyline fill="none" stroke="#1e88e5" stroke-width="1.2"
+                points="0,45 200,40 400,25 600,20 800,28"/>
+              <polyline fill="none" stroke="#fb8c00" stroke-width="1.2"
+                points="0,48 200,42 400,28 600,24 800,30"/>
+            </svg>
+          </div>
+        </div>
+
+        <div class="chart-pane pane-bb">
+          <span class="pane-label">布林带(20,2)</span>
+          <div class="mock-line-chart">
+            <svg viewBox="0 0 800 70" preserveAspectRatio="none">
+              <polyline fill="none" stroke="#ef5350" stroke-width="1" stroke-dasharray="4 3"
+                points="0,10 800,12"/>
+              <polyline fill="none" stroke="#3949ab" stroke-width="1"
+                points="0,35 800,34"/>
+              <polyline fill="none" stroke="#43a047" stroke-width="1" stroke-dasharray="4 3"
+                points="0,58 800,56"/>
+              <polyline fill="none" stroke="#212121" stroke-width="1.5"
+                points="0,40 200,30 400,20 600,32 800,38"/>
+            </svg>
+          </div>
+        </div>
+
+        <div class="chart-pane pane-atr">
+          <span class="pane-label">ATR(14)</span>
+          <div class="mock-line-chart">
+            <svg viewBox="0 0 800 60" preserveAspectRatio="none">
+              <polyline fill="none" stroke="#6a1b9a" stroke-width="1.5"
+                points="0,45 200,40 400,25 600,20 800,22"/>
+            </svg>
+          </div>
+        </div>
+
+      </div>
+
+    </main>
+  </div>
+
+  <footer class="footer">
+    <span>最后重算: 2026-07-04 20:10:00</span>
+    <span>计算耗时: 42ms</span>
+    <span>参数: RSI(14) · MACD(12,26,9) · BB(20,2) · ATR(14)</span>
+    <span class="warn">指标仅供研究参考，不构成投资建议</span>
+  </footer>
+
+  <script>
+    // 静态 mock K 线
+    const container = document.getElementById('mockCandles');
+    const heights = [35,42,38,50,55,48,60,65,58,70,62,55,68,72,60,52,58,65,50,45,55,62,58,48,42,50,58,65,72,68,55,48,52,60,55,50,45,40,48,55];
+    heights.forEach((h, i) => {
+      const up = Math.random() > 0.45;
+      const color = up ? '#e53935' : '#00897b';
+      const el = document.createElement('div');
+      el.className = 'mock-candle';
+      el.style.color = color;
+      el.style.height = h + 'px';
+      el.innerHTML = `
+        <div class="wick" style="top:-${4+Math.random()*6}px;height:${h+8}px;background:${color}"></div>
+        <div class="body" style="bottom:0;height:${h*0.5+4}px;background:${color}"></div>`;
+      container.appendChild(el);
+    });
+
+    // 预设 chip 切换示意
+    document.querySelectorAll('.preset-chip').forEach(chip => {
+      chip.addEventListener('click', () => {
+        document.querySelectorAll('.preset-chip').forEach(c => c.classList.remove('active'));
+        chip.classList.add('active');
+      });
+    });
+  </script>
+</body>
+</html>
